@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14532d">
+<title>Parco IoT — stato degli alberi</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header id="barra" hidden></header>
+<main id="app" hidden>
+  <div id="avviso" role="alert"></div>
+
+  <div id="home">
+    <section id="fascia" aria-live="polite"></section>
+    <section id="liste"></section>
+    <section id="mappa-sezione">
+      <h2>Mappa</h2>
+      <div id="mappa" role="img" aria-label="Mappa degli alberi del parco"></div>
+      <div id="legenda"></div>
+      <p id="mappa-msg"></p>
+    </section>
+    <section id="vento"></section>
+    <footer id="piede"></footer>
+  </div>
+
+  <section id="dettaglio" hidden>
+    <button id="det-indietro" type="button" class="indietro">&larr; Indietro</button>
+    <div id="det-titolo"></div>
+    <div id="det-stato"></div>
+    <div id="det-posizione"></div>
+    <div id="det-foto"></div>
+  </section>
+</main>
+
+<div id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Fotografia ingrandita">
+  <button id="lb-chiudi" type="button" aria-label="Chiudi">&times;</button>
+  <button id="lb-prec" type="button" aria-label="Foto precedente">&lsaquo;</button>
+  <figure>
+    <img id="lb-img" alt="">
+    <figcaption id="lb-dida"></figcaption>
+  </figure>
+  <button id="lb-succ" type="button" aria-label="Foto successiva">&rsaquo;</button>
+</div>
+
+<noscript><p style="padding:16px">Questa pagina ha bisogno di JavaScript.</p></noscript>
+<script src="config.js"></script>
+<script src="logica.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="accesso-app.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
