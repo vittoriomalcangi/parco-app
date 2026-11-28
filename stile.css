@@ -129,3 +129,30 @@ button.foto .dida{display:block;font-size:12px;padding:5px 8px;color:var(--testo
 #lightbox button{background:rgba(255,255,255,.15);color:#fff;border:0;font-size:28px;line-height:1;min-width:44px;min-height:44px;border-radius:22px}
 #lightbox #lb-chiudi{position:absolute;top:10px;right:10px}
 #lightbox #lb-prec{margin-right:6px} #lightbox #lb-succ{margin-left:6px}
+
+/* Grafici della pagina dell'albero */
+#det-grafici h2.h2-nuvola{margin-top:22px}
+.finestre{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.finestre .finestra{min-height:40px;padding:0 12px;font-size:13px}
+.finestre .finestra.attiva{background:var(--verde-scuro);border-color:var(--verde-scuro);color:#fff}
+.graf-titolo{font-size:13px;font-weight:600;color:var(--testo);margin:10px 0 2px}
+svg.graf{display:block;max-width:100%;background:#fff;border:1px solid var(--bordo);border-radius:8px;touch-action:pan-y}
+svg.graf text{font-size:11px;fill:var(--sec);font-family:inherit}
+svg.graf .griglia{stroke:#eef0f3;stroke-width:1}
+svg.graf .base,svg.graf .tacca{stroke:#9ca3af;stroke-width:1}
+svg.graf .soglia{stroke:#111827;stroke-width:1.5;stroke-dasharray:5 4}
+svg.graf text.soglia-testo{fill:#111827;font-weight:600}
+svg.graf .senza-meteo{fill:#e5e7eb}
+svg.graf .cursore{stroke:#6b7280;stroke-width:1}
+svg.graf .cursore-punto{stroke:#fff;stroke-width:2}
+svg.graf .cursore-anello{fill:none;stroke:#111827;stroke-width:2}
+svg.graf text.vuoto{font-size:13px}
+svg.graf text.nome-asse{font-size:12px;fill:var(--testo)}
+.graf-info{font-size:13px;margin:6px 0 2px;min-height:19px}
+.graf-nota{font-size:12px;color:var(--sec);margin:4px 0}
+.quadratino-meteo{display:inline-block;width:12px;height:12px;background:#e5e7eb;border:1px solid #cbd0d6;vertical-align:-1px}
+.legenda-nuvola{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.voce-settore{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 10px;border-radius:18px;border:1px solid #d1d5db;background:#fff;font-size:13px;color:var(--testo)}
+.voce-settore.attiva{border-color:#111827;box-shadow:0 0 0 1px #111827}
+.voce-settore.spenta{opacity:.55}
+.voce-settore .pallino{width:12px;height:12px;border-radius:50%;display:inline-block;border:1.5px solid #fff;box-shadow:0 0 0 1px #9ca3af}

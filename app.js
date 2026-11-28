@@ -1,11 +1,14 @@
 // app.js — la Home (fascia dei problemi, elenchi per gravità, mappa, vento) e la
-// pagina di ogni albero (stato, posizione, fotografie).
-// SOLA LETTURA: legge v_albero_completo e le fotografie dalla funzione `archivio`
-// (azione `foto`). Nessuna scrittura, nessuna chiamata ai dati grezzi.
+// pagina di ogni albero (stato, grafici, posizione, fotografie).
+// SOLA LETTURA: legge v_albero_completo, le serie dei grafici dalle funzioni
+// serie_rapporto_oraria e risposta_direzione_oraria (GET, solo lettura) e le
+// fotografie dalla funzione `archivio` (azione `foto`). Nessuna scrittura,
+// nessuna chiamata ai dati grezzi.
 (function () {
   'use strict';
 
   var L_ = window.ParcoLogica;
+  var G_ = window.ParcoGrafici;
   var CFG = window.PARCO_CONFIG || {};
   var SILENZIO = Number(CFG.SILENZIO_MIN) > 0 ? Number(CFG.SILENZIO_MIN) : 1440;
   var AGGIORNA_MS = (Number(CFG.AGGIORNA_MIN) > 0 ? Number(CFG.AGGIORNA_MIN) : 5) * 60000;
@@ -433,7 +436,11 @@
     chiudiDettaglio();
     S.dettaglio = { id: id, posDisegnata: false, mini: null, marcatore: null,
                     fotoAvviate: false, fotoGen: 0, foto: null, fotoStato: null, fotoErrore: null,
-                    scartate: 0, piatto: [], lb: -1 };
+                    scartate: 0, piatto: [], lb: -1,
+                    graficiAvviati: false,
+                    graf: { finestra: G_.FINESTRA_INIZIALE, gen: 0, da: null, a: null, ore: null,
+                            serieStato: null, serie: null, serieErrore: null,
+                            nuvStato: null, nuvola: null, nuvErrore: null, isolato: undefined } };
     $('home').hidden = true;
     $('dettaglio').hidden = false;
     window.scrollTo(0, 0);
@@ -447,7 +454,7 @@
     if (d && d.mini) { try { d.mini.remove(); } catch (e) {} }
     S.dettaglio = null;
     // Si svuota anche il contenuto: niente avanzi (né foto in memoria) di un albero chiuso o di un altro parco.
-    ['det-titolo', 'det-stato', 'det-posizione', 'det-foto'].forEach(function (i) { if ($(i)) svuota($(i)); });
+    ['det-titolo', 'det-stato', 'det-grafici', 'det-posizione', 'det-foto'].forEach(function (i) { if ($(i)) svuota($(i)); });
     var det = $('dettaglio'), home = $('home');
     if (det) det.hidden = true;
     if (home) home.hidden = false;
@@ -489,6 +496,122 @@
     // Le foto si chiedono UNA volta, quando l'albero esiste davvero: i dati si
     // aggiornano ogni 5 minuti e non devono rifare la richiesta (né far scadere i collegamenti).
     if (!d.fotoAvviate) { d.fotoAvviate = true; caricaFoto(); }
+    // Anche i grafici si chiedono una volta (e a ogni cambio di periodo), non a ogni aggiornamento.
+    if (!d.graficiAvviati) { d.graficiAvviati = true; caricaGrafici(); }
+  }
+
+  // ── Grafici ────────────────────────────────────────────────────────────
+  function testoErroreGrafico(e, cosa) {
+    var dett = e && e.dettaglio ? ' ' + e.dettaglio : '';
+    if (!e || e.codice === 0) return 'Non riesco a raggiungere il server: ' + cosa + ' non disponibile.';
+    if (e.codice === 404) return cosa.charAt(0).toUpperCase() + cosa.slice(1) + ' non disponibile (errore 404): la funzione del database non risponde.' + dett;
+    if (e.codice === 401 || e.codice === 403) return 'Il server non ha autorizzato la lettura (errore ' + e.codice + ').' + dett;
+    if (e.codice === -1) return cosa.charAt(0).toUpperCase() + cosa.slice(1) + ' non disponibile: risposta del server non leggibile.';
+    return cosa.charAt(0).toUpperCase() + cosa.slice(1) + ' non disponibile (errore ' + e.codice + ').' + dett;
+  }
+
+  async function caricaGrafici() {
+    var d = S.dettaglio; if (!d) return;
+    var g = d.graf;
+    var mio = ++g.gen;
+    var f = G_.finestra(g.finestra) || G_.finestra(G_.FINESTRA_INIZIALE);
+    g.a = Date.now(); g.da = g.a - f.ore * G_.ORA; g.ore = f.ore;
+    g.serieStato = 'carico'; g.serie = null; g.serieErrore = null;
+    g.nuvStato = 'carico'; g.nuvola = null; g.nuvErrore = null; g.isolato = undefined;
+    disegnaGrafici();
+    var par = '?p_tree_id=' + encodeURIComponent(d.id) +
+              '&p_da=' + encodeURIComponent(new Date(g.da).toISOString()) +
+              '&p_a=' + encodeURIComponent(new Date(g.a).toISOString());
+    var esiti = await Promise.allSettled([
+      window.Accesso.leggi('/rest/v1/rpc/serie_rapporto_oraria' + par, { nonEsce: true }),
+      window.Accesso.leggi('/rest/v1/rpc/risposta_direzione_oraria' + par, { nonEsce: true })
+    ]);
+    // Risposta di una richiesta vecchia (altro albero, altro periodo): si butta.
+    if (S.dettaglio !== d || mio !== g.gen) return;
+    var e1 = esiti[0], e2 = esiti[1];
+    if (e1.status === 'fulfilled' && Array.isArray(e1.value)) { g.serie = G_.preparaSerie(e1.value); g.serieStato = 'ok'; }
+    else { g.serieStato = 'errore'; g.serieErrore = testoErroreGrafico(e1.status === 'rejected' ? e1.reason : { codice: -1 }, 'l\'andamento'); }
+    if (e2.status === 'fulfilled' && Array.isArray(e2.value)) { g.nuvola = G_.preparaNuvola(e2.value); g.nuvStato = 'ok'; }
+    else { g.nuvStato = 'errore'; g.nuvErrore = testoErroreGrafico(e2.status === 'rejected' ? e2.reason : { codice: -1 }, 'la risposta al vento'); }
+    disegnaGrafici();
+  }
+
+  function disegnaGrafici() {
+    var d = S.dettaglio; if (!d) return;
+    var g = d.graf;
+    var box = $('det-grafici'); if (!box) return;
+    svuota(box);
+    box.appendChild(el('h2', null, 'Andamento'));
+    var fin = el('div', 'finestre'); fin.setAttribute('role', 'group'); fin.setAttribute('aria-label', 'Periodo');
+    G_.FINESTRE.forEach(function (f) {
+      var b = el('button', 'bott finestra' + (f.id === g.finestra ? ' attiva' : ''), f.testo);
+      b.type = 'button'; b.dataset.finestra = f.id;
+      b.setAttribute('aria-pressed', f.id === g.finestra ? 'true' : 'false');
+      b.addEventListener('click', function () {
+        if (!S.dettaglio || S.dettaglio !== d) return;
+        g.finestra = f.id; caricaGrafici();
+      });
+      fin.appendChild(b);
+    });
+    box.appendChild(fin);
+    var pa = el('div', 'parte-andamento'); pa.id = 'graf-andamento'; box.appendChild(pa);
+    box.appendChild(el('h2', 'h2-nuvola', 'Risposta al vento'));
+    var pn = el('div', 'parte-nuvola'); pn.id = 'graf-nuvola'; box.appendChild(pn);
+    disegnaParteAndamento();
+    disegnaParteNuvola();
+  }
+
+  function riprovaGrafici(id) {
+    var b = el('button', 'bott', 'Riprova'); b.type = 'button'; b.id = id;
+    b.addEventListener('click', caricaGrafici);
+    return b;
+  }
+
+  function disegnaParteAndamento() {
+    var d = S.dettaglio; if (!d) return;
+    var g = d.graf, pa = $('graf-andamento'); if (!pa) return;
+    svuota(pa);
+    if (g.serieStato === 'carico') { pa.appendChild(el('p', 'nota', 'Carico i dati…')); return; }
+    if (g.serieStato === 'errore') { pa.appendChild(el('p', 'ko-testo', g.serieErrore)); pa.appendChild(riprovaGrafici('det-riprova-andamento')); return; }
+    var punti = g.serie.punti;
+    if (!punti.length) { pa.appendChild(el('p', 'nota', 'Nessun dato del sensore in questo periodo.')); return; }
+    var info = el('p', 'graf-info'); info.id = 'graf-info';
+    info.textContent = 'Tocca il grafico per leggere i valori di un\'ora.';
+    G_.disegnaAndamento(pa, {
+      punti: punti, da: g.da, a: g.a, ore: g.ore, larghezza: pa.clientWidth, L: L_,
+      onPunto: function (p) {
+        var v = p.v === null ? 'vento: dato mancante' : 'vento ' + G_.numIt(p.v, 0) + ' km/h' + (p.raff === null ? '' : ', raffica ' + G_.numIt(p.raff, 0));
+        info.textContent = L_.oraLocale(p.t) + ' · movimento ' + G_.numIt(p.c, 2) +
+          ' (A ' + G_.numIt(p.a, 2) + ' · B ' + G_.numIt(p.b, 2) + ') · ' + v;
+      }
+    });
+    pa.appendChild(info);
+    pa.appendChild(el('p', 'graf-nota', 'Calcolato con il riferimento e la soglia di oggi.'));
+  }
+
+  function disegnaParteNuvola() {
+    var d = S.dettaglio; if (!d) return;
+    var g = d.graf, pn = $('graf-nuvola'); if (!pn) return;
+    svuota(pn);
+    if (g.nuvStato === 'carico') { pn.appendChild(el('p', 'nota', 'Carico i dati…')); return; }
+    if (g.nuvStato === 'errore') { pn.appendChild(el('p', 'ko-testo', g.nuvErrore)); pn.appendChild(riprovaGrafici('det-riprova-nuvola')); return; }
+    var punti = g.nuvola.punti;
+    if (!punti.length) { pn.appendChild(el('p', 'nota', 'Nessuna ora con dati del sensore e del vento in questo periodo.')); return; }
+    var info = el('p', 'graf-info'); info.id = 'nuv-info';
+    info.textContent = 'Tocca un punto per leggerne i valori; tocca una direzione per vedere solo quella.';
+    G_.disegnaNuvola(pn, {
+      punti: punti, larghezza: pn.clientWidth, isolato: g.isolato,
+      onPunto: function (p) {
+        var dir = p.s ? 'da ' + G_.NOMI_SETTORE[p.s] + ' (' + p.s + ')' : 'direzione non disponibile';
+        info.textContent = L_.oraLocale(p.t) + ' · spostamento ' + G_.numIt(p.y, 3) + '° · vento ' + G_.numIt(p.x, 1) + ' km/h ' + dir +
+          (p.raff === null ? '' : ', raffica ' + G_.numIt(p.raff, 0));
+      },
+      onIsola: function (settore) {
+        if (!S.dettaglio || S.dettaglio !== d) return;
+        g.isolato = settore; disegnaParteNuvola();
+      }
+    });
+    pn.appendChild(info);
   }
 
   // ── Posizione ──────────────────────────────────────────────────────────
@@ -671,6 +794,14 @@
       else if (ev.key === 'ArrowRight' && S.dettaglio) apriLightbox(S.dettaglio.lb + 1);
     });
     window.addEventListener('hashchange', instrada);
+    // Ruotando il telefono cambia la larghezza: i grafici si ridisegnano (senza richiedere i dati).
+    var attesaResize = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(attesaResize);
+      attesaResize = setTimeout(function () {
+        if (S.dettaglio && $('graf-andamento')) { disegnaParteAndamento(); disegnaParteNuvola(); }
+      }, 200);
+    });
   }
 
   // ── Avvio ──────────────────────────────────────────────────────────────
