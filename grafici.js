@@ -37,7 +37,14 @@
   };
   var COLORE_ND = '#9ca3af';
   var COLORE_LINEA = '#1d4ed8';
-  var COLORE_VENTO = '#475569';
+  var COLORE_VENTO = '#0e7490';
+  // Fasce di lettura del movimento (guida del 26/07): sotto 0,7 tranquillo,
+  // fino a 1,0 attenzione, oltre la soglia. Solo sfondo: i dati restano la linea.
+  var FASCE = [
+    { da: 0, a: 0.7, colore: '#ecfdf3', classe: 'fascia-calma' },
+    { da: 0.7, a: 1, colore: '#fff7e0', classe: 'fascia-attenzione' },
+    { da: 1, a: Infinity, colore: '#fdecec', classe: 'fascia-oltre' }
+  ];
 
   var FINESTRE = [
     { id: '48h', ore: 48, testo: '48 ore' },
@@ -230,6 +237,18 @@
     var k = w / Math.max(1, interno);
     return { x: (ev.clientX - rect.left - bl) * k, y: (ev.clientY - rect.top - bt) * k };
   }
+  function sfumatura(svg, id, colore, forza) {
+    var defs = s('defs');
+    var g = s('linearGradient', { id: id, x1: 0, y1: 0, x2: 0, y2: 1 });
+    g.appendChild(s('stop', { offset: '0%', 'stop-color': colore, 'stop-opacity': forza }));
+    g.appendChild(s('stop', { offset: '100%', 'stop-color': colore, 'stop-opacity': 0 }));
+    defs.appendChild(g); svg.appendChild(defs);
+  }
+  // Area sotto un tratto di linea, chiusa sulla base del grafico.
+  function area(seg, fx, fy, base) {
+    var d = percorso(seg, fx, fy);
+    return d + ' L' + r1(fx(seg[seg.length - 1])) + ' ' + r1(base) + ' L' + r1(fx(seg[0])) + ' ' + r1(base) + ' Z';
+  }
   function percorso(punti, fx, fy) {
     return punti.map(function (p, i) { return (i ? 'L' : 'M') + r1(fx(p)) + ' ' + r1(fy(p)); }).join(' ');
   }
@@ -267,17 +286,28 @@
     var fy = function (v) { return mt + (hh - mt - mb) * (1 - v / cima); };
     var svg = s('svg', { 'class': 'graf graf-movimento', width: w, height: hh, viewBox: '0 0 ' + w + ' ' + hh, role: 'img',
                          'aria-label': 'Andamento del movimento combinato delle due direzioni, rapporto con la soglia, ' + punti.length + ' ore' });
+    sfumatura(svg, 'sf-movimento', COLORE_LINEA, 0.28);
+    var gfa = s('g', { 'class': 'fasce-lettura' });
+    FASCE.forEach(function (f) {
+      var y1 = fy(Math.min(f.a, cima)), y2 = fy(f.da);
+      if (f.da >= cima) return;
+      gfa.appendChild(s('rect', { x: ml, y: r1(y1), width: w - ml - mr, height: r1(Math.max(0, y2 - y1)), fill: f.colore, 'class': f.classe }));
+    });
+    svg.appendChild(gfa);
     telaio(svg, { w: w, hh: hh, ml: ml, mr: mr, mb: mb, fx: fx, fy: fy, da: o.da, a: o.a, ore: o.ore, L: o.L,
                   tacche: tacche(cima, passoMovimento(cima)), testoTacca: function (v) { return numIt(v, 1); } });
     var ys = fy(1);
     svg.appendChild(s('line', { x1: ml, x2: w - mr, y1: r1(ys), y2: r1(ys), 'class': 'soglia', 'data-valore': '1' }));
     svg.appendChild(s('text', { x: ml + 4, y: r1(ys) - 4, 'text-anchor': 'start', 'class': 'soglia-testo' }, 'soglia'));
+    var ga = s('g', { 'class': 'aree-movimento' });
     var gl = s('g', { 'class': 'linee-movimento' });
     segmenti(punti, 'c').forEach(function (seg) {
+      if (seg.length > 1) ga.appendChild(s('path', { d: area(seg, function (p) { return fx(p.t); }, function (p) { return fy(p.c); }, hh - mb), fill: 'url(#sf-movimento)', stroke: 'none' }));
       if (seg.length === 1) gl.appendChild(s('circle', { cx: r1(fx(seg[0].t)), cy: r1(fy(seg[0].c)), r: 3, fill: COLORE_LINEA, 'class': 'isolato' }));
       else gl.appendChild(s('path', { d: percorso(seg, function (p) { return fx(p.t); }, function (p) { return fy(p.c); }),
                                       fill: 'none', stroke: COLORE_LINEA, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     });
+    svg.appendChild(ga);
     svg.appendChild(gl);
     var cur1 = s('line', { y1: mt, y2: hh - mb, 'class': 'cursore', visibility: 'hidden' });
     var pal = s('circle', { r: 5, 'class': 'cursore-punto', fill: COLORE_LINEA, visibility: 'hidden' });
@@ -299,12 +329,16 @@
     sv.appendChild(gf);
     telaio(sv, { w: w, hh: hv, ml: ml, mr: mr, mb: mb, fx: fx, fy: fyv, da: o.da, a: o.a, ore: o.ore, L: o.L,
                  tacche: tacche(cimaV, cimaV <= 40 ? 10 : (cimaV <= 100 ? 20 : 50)), testoTacca: function (v) { return String(v); } });
+    sfumatura(sv, 'sf-vento', COLORE_VENTO, 0.3);
+    var gva = s('g', { 'class': 'aree-vento' });
     var gv = s('g', { 'class': 'linee-vento' });
     segmenti(punti, 'v').forEach(function (seg) {
+      if (seg.length > 1) gva.appendChild(s('path', { d: area(seg, function (p) { return fx(p.t); }, function (p) { return fyv(p.v); }, hv - mb), fill: 'url(#sf-vento)', stroke: 'none' }));
       if (seg.length === 1) gv.appendChild(s('circle', { cx: r1(fx(seg[0].t)), cy: r1(fyv(seg[0].v)), r: 2.5, fill: COLORE_VENTO, 'class': 'isolato' }));
       else gv.appendChild(s('path', { d: percorso(seg, function (p) { return fx(p.t); }, function (p) { return fyv(p.v); }),
                                       fill: 'none', stroke: COLORE_VENTO, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     });
+    sv.appendChild(gva);
     sv.appendChild(gv);
     var cur2 = s('line', { y1: mt, y2: hv - mb, 'class': 'cursore', visibility: 'hidden' });
     sv.appendChild(cur2);
@@ -333,6 +367,11 @@
     var t1 = h('p', 'graf-titolo', 'Movimento rispetto alla soglia (A e B combinate)');
     box.appendChild(t1);
     box.appendChild(svg);
+    var lf = h('p', 'legenda-fasce');
+    [['fascia-calma', 'tranquillo'], ['fascia-attenzione', 'vicino alla soglia'], ['fascia-oltre', 'oltre la soglia']].forEach(function (x) {
+      var v = h('span', 'voce-fascia'); v.appendChild(h('span', 'campione ' + x[0])); v.appendChild(document.createTextNode(x[1])); lf.appendChild(v);
+    });
+    box.appendChild(lf);
     box.appendChild(h('p', 'graf-titolo', 'Vento medio (km/h)'));
     box.appendChild(sv);
     if (fasce.length) {
@@ -424,7 +463,7 @@
 
   return {
     ORA: ORA, SETTORI: SETTORI, NOMI_SETTORE: NOMI_SETTORE, COLORE_SETTORE: COLORE_SETTORE, COLORE_ND: COLORE_ND,
-    FINESTRE: FINESTRE, FINESTRA_INIZIALE: FINESTRA_INIZIALE,
+    FINESTRE: FINESTRE, FINESTRA_INIZIALE: FINESTRA_INIZIALE, FASCE: FASCE,
     num: num, leggiOra: leggiOra, finestra: finestra, preparaSerie: preparaSerie, segmenti: segmenti,
     fasceSenzaVento: fasceSenzaVento, cimaMovimento: cimaMovimento, cimaVento: cimaVento, cimaGradi: cimaGradi,
     tacche: tacche, passoGradi: passoGradi, preparaNuvola: preparaNuvola, contaSettori: contaSettori, coloreSettore: coloreSettore,

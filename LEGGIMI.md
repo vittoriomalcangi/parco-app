@@ -16,7 +16,24 @@ e `risposta_direzione_oraria` (in sola lettura) e le fotografie dalla funzione `
 | `accesso-app.js` | il login (ruoli ammessi: `tecnico`, `admin`) |
 | `app.js` | Home (fascia dei problemi, elenchi, mappa, vento) e pagina dell'albero (grafici, posizione, foto) |
 | `grafici.js` | i due grafici della pagina dell'albero, disegnati in SVG senza librerie |
+| `extra.js` | alberi nascosti, collegamento alla vista 3D, icone |
 | `vendor/` | la libreria della mappa (Leaflet, licenza BSD-2) |
+
+## Novità del 28/11/2026
+- **Grafica rinnovata**: barra con il marchio, riquadri dei conteggi per stato (toccandoli si va all'elenco),
+  schede e testata dell'albero colorate secondo lo stato, icone, fasce di lettura nei grafici
+  (verde sotto 0,7, gialla fino a 1,0, rossa oltre la soglia). I colori degli stati non cambiano significato.
+- **Alberi nascosti**: «Nascondi dalla Home» nella pagina dell'albero; nella Home l'elenco «Alberi nascosti»
+  con «Mostra» e «Mostra tutti». La scelta vale **solo per quel browser** (telefono e computer si decidono a
+  parte) e non scrive nulla sul database. **Un albero nascosto che pende resta visibile** con la scritta
+  «nascosto»: nascondere non fa mai perdere un allarme. I nascosti non entrano nei conteggi né sulla mappa.
+- **Vista 3D**: riquadro nella Home e pulsante «Vedi in 3D» nella pagina dell'albero. Gli indirizzi si
+  scrivono in `config.js`:
+  - `LINK_3D` — la vista 3D del parco (deve cominciare con `https://`);
+  - `LINK_3D_ALBERO` — facoltativo, la vista di un albero: `{albero}` diventa il codice (es. `P1-12`),
+    `{parco}` la sigla. Se è vuoto, il pulsante dell'albero apre la vista del parco.
+  Finché `LINK_3D` è vuoto i pulsanti restano spenti con la scritta «collegamento non ancora configurato».
+  Si aprono in una scheda nuova, senza passare alla piattaforma nessun dato dell'app.
 
 ## I grafici della pagina dell'albero (27/11/2026)
 - **Andamento**: per ogni ora il movimento delle due direzioni combinate rispetto alla soglia

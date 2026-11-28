@@ -9,6 +9,10 @@
 
   var L_ = window.ParcoLogica;
   var G_ = window.ParcoGrafici;
+  var X_ = window.ParcoExtra;
+  // Alberi nascosti: memoria del browser (se non disponibile, vale fino alla chiusura).
+  function memoriaSicura() { try { var m = window.localStorage; m.getItem('x'); return m; } catch (e) { return null; } }
+  var NASC = X_.crea(memoriaSicura());
   var CFG = window.PARCO_CONFIG || {};
   var SILENZIO = Number(CFG.SILENZIO_MIN) > 0 ? Number(CFG.SILENZIO_MIN) : 1440;
   var AGGIORNA_MS = (Number(CFG.AGGIORNA_MIN) > 0 ? Number(CFG.AGGIORNA_MIN) : 5) * 60000;
@@ -33,6 +37,7 @@
   var S = {
     righe: null,          // ultimo elenco letto bene (null = mai letto)
     alberi: [],           // lo stesso elenco, già classificato
+    divisi: { visibili: [], nascosti: [], allarmiNascosti: 0 },   // la Home mostra solo i visibili
     ultimoOk: null,       // quando
     errore: null,         // testo dell'ultimo errore di aggiornamento, o null
     caricando: false,
@@ -52,6 +57,13 @@
     if (classe) e.className = classe;
     if (testo !== undefined && testo !== null) e.textContent = testo;
     return e;
+  }
+  // Titolo di sezione con icona (l'icona è solo decorazione: il testo resta quello).
+  function titoloSez(tag, icona, testo, classe) {
+    var h = el(tag, classe || null);
+    h.appendChild(X_.icona(icona));
+    h.appendChild(document.createTextNode(testo));
+    return h;
   }
   function $(id) { return document.getElementById(id); }
   function svuota(n) { while (n.firstChild) n.removeChild(n.firstChild); }
@@ -106,7 +118,8 @@
   function disegna() {
     var ora = Date.now();
     S.alberi = S.righe ? L_.elabora(S.righe, ora, SILENZIO) : [];
-    var ris = L_.riassunto(S.alberi);
+    S.divisi = X_.dividi(S.alberi, NASC);
+    var ris = L_.riassunto(S.divisi.visibili);
     disegnaBarra();
     disegnaAvviso(ora);
     if (S.dettaglio) {
@@ -116,8 +129,11 @@
       return;
     }
     disegnaFascia(ris, ora);
-    disegnaListe(S.alberi);
-    disegnaMappa(S.alberi, ris);
+    disegnaContatori(ris);
+    disegnaVista3D();
+    disegnaListe(S.divisi.visibili);
+    disegnaNascosti();
+    disegnaMappa(S.divisi.visibili, ris);
     disegnaVento(ora);
     disegnaPiede();
   }
@@ -125,7 +141,11 @@
   function disegnaBarra() {
     var b = $('barra'); svuota(b); b.hidden = false;
     var u = window.Accesso.utente || {};
-    b.appendChild(el('span', null, (u.email || '—') + (u.ruolo ? ' · ' + u.ruolo : '')));
+    var marchio = el('span', 'marchio');
+    marchio.appendChild(X_.icona('albero', 'ico-marchio'));
+    marchio.appendChild(el('span', 'marchio-testo', 'Parco IoT'));
+    b.appendChild(marchio);
+    b.appendChild(el('span', 'utente', (u.email || '—') + (u.ruolo ? ' · ' + u.ruolo : '')));
     var p = S.parco;
     if (p) {
       var chip = el('button', 'parco' + (S.admin ? '' : ' fisso'), p.nome + ' · ' + p.sigla);
@@ -183,10 +203,16 @@
       titolo = 'Nessun albero valutabile'; classe = '';
     }
     f.className = classe;
-    f.appendChild(el('p', 'titolo', titolo));
+    var icoF = c.pende ? 'pende' : (c.muto ? 'muto' : (c.sconosciuto ? 'sconosciuto' : (c.attenzione ? 'attenzione' : (ris.tuttoRegolare ? 'regolare' : 'non_valutato'))));
+    var testa = el('div', 'fascia-testa');
+    testa.appendChild(X_.icona(icoF, 'ico-fascia'));
+    testa.appendChild(el('p', 'titolo', titolo));
+    f.appendChild(testa);
 
     var sotto = 'Aggiornato alle ' + L_.oraLocale(S.ultimoOk) + ' · ' + ris.totale + (ris.totale === 1 ? ' albero' : ' alberi');
     if (c.non_valutato) sotto += ' · ' + c.non_valutato + ' non valutati (senza sensore o dati mancanti)';
+    var nn = S.divisi.nascosti.length;
+    if (nn) sotto += ' · ' + nn + (nn === 1 ? ' nascosto' : ' nascosti');
     f.appendChild(el('p', 'sotto', sotto));
     var vecchio = Math.round((ora - S.ultimoOk) / 60000);
     if (vecchio * 60000 > 2 * AGGIORNA_MS) {
@@ -218,7 +244,18 @@
     s.dataset.albero = r.tree_id;
 
     var riga1 = el('div', 'riga1');
-    riga1.appendChild(el('span', 'pillola ' + a.classe, L_.ETICHETTA[a.classe]));
+    var pil = el('span', 'pillola ' + a.classe);
+    pil.appendChild(X_.icona(a.classe));
+    pil.appendChild(document.createTextNode(L_.ETICHETTA[a.classe]));
+    var pills = el('span', 'pillole');
+    pills.appendChild(pil);
+    if (a.nascosto || (completa && NASC.nascosto(r.tree_id))) {
+      var pn = el('span', 'pillola nascosto-segno');
+      pn.appendChild(X_.icona('occhio_no'));
+      pn.appendChild(document.createTextNode('nascosto'));
+      pills.appendChild(pn);
+    }
+    riga1.appendChild(pills);
     var quando = a.classe === 'muto'
       ? (a.minutiSilenzio === null ? 'senza segnale da data non nota' : 'senza segnale da ' + L_.durata(a.minutiSilenzio))
       : ultimoSegnaleTesto(r);
@@ -251,6 +288,7 @@
       if (a.ultimoNoto) s.appendChild(el('p', 'dato', 'Ultimo stato noto: ' + (a.ultimoNoto === 'pende' ? 'pende' : 'in attenzione')));
     }
     if (a.anomalia) s.appendChild(el('p', 'anomalia', a.anomalia));
+    if (a.nascosto) s.appendChild(el('p', 'nota-nascosto', 'Questo albero è nascosto, ma resta qui perché è in allarme.'));
 
     if (!completa) {
       s.tabIndex = 0;
@@ -270,7 +308,7 @@
       var gruppo = alberi.filter(function (a) { return a.classe === cl; });
       if (!gruppo.length) return;
       var sez = el('div', 'gruppo'); sez.dataset.gruppo = cl;
-      var h = el('h2', null, TITOLI[cl] + ' ');
+      var h = titoloSez('h2', cl, TITOLI[cl] + ' ');
       h.appendChild(el('span', 'n', '(' + gruppo.length + ')'));
       sez.appendChild(h);
       gruppo.forEach(function (a) { sez.appendChild(costruisciScheda(a, false)); });
@@ -279,8 +317,9 @@
     [['regolare', 'Alberi regolari'], ['non_valutato', 'Alberi non valutati']].forEach(function (x) {
       var gruppo = alberi.filter(function (a) { return a.classe === x[0]; });
       if (!gruppo.length) return;
-      var d = el('details', 'compatti'); d.dataset.gruppo = x[0];
-      d.appendChild(el('summary', null, x[1] + ' (' + gruppo.length + ')'));
+      var d = el('details', 'compatti ' + x[0]); d.dataset.gruppo = x[0];
+      var sm = el('summary'); sm.appendChild(X_.icona(x[0])); sm.appendChild(document.createTextNode(x[1] + ' (' + gruppo.length + ')'));
+      d.appendChild(sm);
       var ul = el('ul');
       gruppo.forEach(function (a) {
         var li = el('li');
@@ -293,6 +332,102 @@
       d.appendChild(ul);
       box.appendChild(d);
     });
+  }
+
+  // ── Riquadri dei conteggi ──────────────────────────────────────────────
+  // Uno per stato, nell'ordine di gravità; toccandolo si va al suo elenco.
+  var NOMI_CONTATORE = { pende: ['Pende', 'Pendono'], muto: ['Muto', 'Muti'], attenzione: ['In attenzione', 'In attenzione'],
+                         sconosciuto: ['Da controllare', 'Da controllare'], regolare: ['Regolare', 'Regolari'], non_valutato: ['Non valutato', 'Non valutati'] };
+  function disegnaContatori(ris) {
+    var box = $('contatori'); svuota(box);
+    if (!S.righe || !ris.totale) return;
+    var griglia = el('div', 'contatori');
+    ['pende', 'muto', 'attenzione', 'sconosciuto', 'regolare', 'non_valutato'].forEach(function (cl) {
+      var n = ris.conteggi[cl];
+      if (!n && (cl === 'sconosciuto')) return;           // «da controllare» solo se ce n'è
+      var b = el('button', 'contatore ' + cl + (n ? '' : ' zero'));
+      b.type = 'button'; b.dataset.contatore = cl;
+      b.appendChild(X_.icona(cl, 'ico-contatore'));
+      b.appendChild(el('span', 'cifra', String(n)));
+      b.appendChild(el('span', 'nome-cont', NOMI_CONTATORE[cl][n === 1 ? 0 : 1]));
+      b.disabled = !n;
+      b.addEventListener('click', function () {
+        var dest = document.querySelector('[data-gruppo="' + cl + '"]');
+        if (!dest) return;
+        if (dest.tagName === 'DETAILS') dest.open = true;
+        dest.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      griglia.appendChild(b);
+    });
+    box.appendChild(griglia);
+  }
+
+  // ── Vista 3D (piattaforma esterna) ─────────────────────────────────────
+  function pulsante3D(albero, testo, id) {
+    var l = X_.link3D(CFG, albero, S.parco && S.parco.sigla);
+    if (l.stato === 'ok') {
+      var a = el('a', 'bott bott-3d'); a.id = id;
+      a.href = l.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.appendChild(X_.icona('cubo')); a.appendChild(document.createTextNode(testo));
+      a.appendChild(X_.icona('esterno', 'ico-piccola'));
+      return a;
+    }
+    var b = el('button', 'bott bott-3d spento'); b.type = 'button'; b.id = id; b.disabled = true;
+    b.appendChild(X_.icona('cubo'));
+    b.appendChild(document.createTextNode(testo + (l.stato === 'vuoto' ? ' · collegamento non ancora configurato' : ' · indirizzo non valido nelle impostazioni')));
+    return b;
+  }
+  function disegnaVista3D() {
+    var box = $('vista3d'); svuota(box);
+    if (!S.righe) return;
+    var c = el('div', 'carta-3d');
+    var testo = el('div', 'testo-3d');
+    testo.appendChild(el('p', 'titolo-3d', 'Vista 3D del parco'));
+    testo.appendChild(el('p', 'sotto-3d', 'Il parco in tre dimensioni, su una piattaforma esterna.'));
+    var ic = el('div', 'icona-3d'); ic.appendChild(X_.icona('cubo'));
+    c.appendChild(ic); c.appendChild(testo);
+    box.appendChild(c);
+    box.appendChild(pulsante3D(null, 'Apri la vista 3D', 'btn-3d-parco'));
+  }
+
+  // ── Alberi nascosti ────────────────────────────────────────────────────
+  function disegnaNascosti() {
+    var box = $('nascosti'); svuota(box);
+    var lista = S.divisi.nascosti;
+    if (!lista.length) return;
+    var d = el('details', 'compatti nascosti'); d.dataset.gruppo = 'nascosti'; d.id = 'elenco-nascosti';
+    var sm = el('summary'); sm.appendChild(X_.icona('occhio_no'));
+    sm.appendChild(document.createTextNode('Alberi nascosti (' + lista.length + ')'));
+    d.appendChild(sm);
+    d.appendChild(el('p', 'nota', NASC.ricordato()
+      ? 'Nascosti solo su questo dispositivo. Un albero nascosto che pende ricompare comunque in alto.'
+      : 'Questo browser non può ricordare la scelta: gli alberi torneranno visibili alla prossima apertura.'));
+    if (S.divisi.allarmiNascosti) {
+      d.appendChild(el('p', 'nota-nascosto', S.divisi.allarmiNascosti === 1
+        ? '1 albero nascosto è in allarme e resta visibile negli elenchi qui sopra.'
+        : S.divisi.allarmiNascosti + ' alberi nascosti sono in allarme e restano visibili negli elenchi qui sopra.'));
+    }
+    var ul = el('ul');
+    lista.forEach(function (a) {
+      var li = el('li', 'riga-nascosto'); li.dataset.albero = a.riga.tree_id;
+      var nome = el('span', 'nome-nascosto');
+      var pt = el('span', 'puntino ' + a.classe); nome.appendChild(pt);
+      nome.appendChild(document.createTextNode(a.riga.tree_id + ' · ' + L_.ETICHETTA[a.classe]));
+      li.appendChild(nome);
+      var b = el('button', 'bott bott-piccolo'); b.type = 'button'; b.dataset.mostra = a.riga.tree_id;
+      b.appendChild(X_.icona('occhio')); b.appendChild(document.createTextNode('Mostra'));
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); NASC.mostra(a.riga.tree_id); disegna(); });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    d.appendChild(ul);
+    var tutti = el('button', 'bott'); tutti.type = 'button'; tutti.id = 'btn-mostra-tutti';
+    tutti.appendChild(X_.icona('occhio')); tutti.appendChild(document.createTextNode('Mostra tutti'));
+    tutti.addEventListener('click', function () { NASC.mostraTutti(lista.map(function (a) { return a.riga.tree_id; })); disegna(); });
+    d.appendChild(tutti);
+    if (S.nascostiAperto) d.open = true;
+    d.addEventListener('toggle', function () { S.nascostiAperto = d.open; });
+    box.appendChild(d);
   }
 
   // ── Mappa della Home ───────────────────────────────────────────────────
@@ -376,7 +511,7 @@
   // ── Vento ──────────────────────────────────────────────────────────────
   function disegnaVento(ora) {
     var box = $('vento'); svuota(box);
-    box.appendChild(el('h2', null, 'Vento nel parco'));
+    box.appendChild(titoloSez('h2', 'vento', 'Vento nel parco'));
     if (!S.righe) { return; }
     var v = L_.ventoPerZona(S.righe, ora, SILENZIO);
     if (!v.length) {
@@ -386,7 +521,14 @@
     var ul = el('ul');
     v.forEach(function (z) {
       var li = el('li');
-      li.appendChild(el('span', null, z.zona + ': ' + Math.round(z.kmh) + ' km/h' + (z.dir ? ' da ' + z.dir : '')));
+      var sx = el('span', 'vento-zona');
+      var rot = X_.rotazioneVento(z.dir);
+      var fr = el('span', 'freccia-vento' + (rot === null ? ' senza-dir' : ''));
+      fr.appendChild(X_.icona(rot === null ? 'vento' : 'freccia'));
+      if (rot !== null) { fr.style.transform = 'rotate(' + rot + 'deg)'; fr.title = 'Vento da ' + z.dir; }
+      sx.appendChild(fr);
+      sx.appendChild(document.createTextNode(z.zona + ': ' + Math.round(z.kmh) + ' km/h' + (z.dir ? ' da ' + z.dir : '')));
+      li.appendChild(sx);
       li.appendChild(el('span', null, 'ore ' + L_.oraLocale(z.t)));
       ul.appendChild(li);
     });
@@ -397,6 +539,7 @@
     var p = $('piede'); svuota(p);
     p.appendChild(el('span', null, 'Sola lettura'));
     var b = el('button', null, S.caricando ? 'Aggiorno…' : 'Aggiorna'); b.type = 'button'; b.id = 'btn-aggiorna';
+    b.insertBefore(X_.icona('aggiorna'), b.firstChild);
     b.addEventListener('click', carica);
     p.appendChild(b);
   }
@@ -455,6 +598,7 @@
     S.dettaglio = null;
     // Si svuota anche il contenuto: niente avanzi (né foto in memoria) di un albero chiuso o di un altro parco.
     ['det-titolo', 'det-stato', 'det-grafici', 'det-posizione', 'det-foto'].forEach(function (i) { if ($(i)) svuota($(i)); });
+    if ($('det-titolo')) $('det-titolo').className = '';
     var det = $('dettaglio'), home = $('home');
     if (det) det.hidden = true;
     if (home) home.hidden = false;
@@ -474,6 +618,7 @@
 
     svuota(t); svuota(st);
     if (!a) {
+      t.className = 'testata';
       t.appendChild(el('h1', null, d.id));
       if (!S.righe) {
         st.appendChild(el('p', 'nota', S.errore ? 'Dati non disponibili: ' + S.errore : 'Caricamento…'));
@@ -483,9 +628,33 @@
       return;
     }
     var r = a.riga;
-    t.appendChild(el('h1', null, r.tree_id));
+    t.className = 'testata ' + a.classe;
+    var tt = el('div', 'testata-riga');
+    tt.appendChild(X_.icona(a.classe, 'ico-testata'));
+    var tx = el('div');
+    tx.appendChild(el('h1', null, r.tree_id));
     var sott = [r.zona, r.nome_comune || r.specie].filter(Boolean).join(' · ');
-    if (sott) t.appendChild(el('p', null, sott));
+    if (sott) tx.appendChild(el('p', null, sott));
+    tt.appendChild(tx);
+    t.appendChild(tt);
+    var az = el('div', 'azioni azioni-albero');
+    var nascosto = NASC.nascosto(r.tree_id);
+    var bn = el('button', 'bott' + (nascosto ? ' bott-pieno' : '')); bn.type = 'button'; bn.id = 'det-nascondi';
+    bn.setAttribute('aria-pressed', nascosto ? 'true' : 'false');
+    bn.appendChild(X_.icona(nascosto ? 'occhio' : 'occhio_no'));
+    bn.appendChild(document.createTextNode(nascosto ? 'Mostra di nuovo nella Home' : 'Nascondi dalla Home'));
+    bn.addEventListener('click', function () {
+      if (NASC.nascosto(r.tree_id)) NASC.mostra(r.tree_id); else NASC.nascondi(r.tree_id);
+      disegnaDettaglio();
+    });
+    az.appendChild(bn);
+    az.appendChild(pulsante3D(r.tree_id, 'Vedi in 3D', 'det-3d'));
+    t.appendChild(az);
+    if (nascosto) {
+      t.appendChild(el('p', 'nota-nascosto', a.classe === 'pende'
+        ? 'Nascosto nella Home di questo dispositivo, ma in allarme: nella Home resta visibile.'
+        : 'Nascosto nella Home di questo dispositivo.'));
+    }
     st.appendChild(costruisciScheda(a, true));
 
     if (!d.posDisegnata) { d.posDisegnata = true; disegnaPosizione(a); }
@@ -541,7 +710,7 @@
     var g = d.graf;
     var box = $('det-grafici'); if (!box) return;
     svuota(box);
-    box.appendChild(el('h2', null, 'Andamento'));
+    box.appendChild(titoloSez('h2', 'grafico', 'Andamento'));
     var fin = el('div', 'finestre'); fin.setAttribute('role', 'group'); fin.setAttribute('aria-label', 'Periodo');
     G_.FINESTRE.forEach(function (f) {
       var b = el('button', 'bott finestra' + (f.id === g.finestra ? ' attiva' : ''), f.testo);
@@ -555,7 +724,7 @@
     });
     box.appendChild(fin);
     var pa = el('div', 'parte-andamento'); pa.id = 'graf-andamento'; box.appendChild(pa);
-    box.appendChild(el('h2', 'h2-nuvola', 'Risposta al vento'));
+    box.appendChild(titoloSez('h2', 'vento', 'Risposta al vento', 'h2-nuvola'));
     var pn = el('div', 'parte-nuvola'); pn.id = 'graf-nuvola'; box.appendChild(pn);
     disegnaParteAndamento();
     disegnaParteNuvola();
@@ -618,7 +787,7 @@
   function disegnaPosizione(a) {
     var d = S.dettaglio;
     var box = $('det-posizione'); svuota(box);
-    box.appendChild(el('h2', null, 'Posizione'));
+    box.appendChild(titoloSez('h2', 'mappa', 'Posizione'));
     var c = coordinate(a.riga);
     if (!c) { box.appendChild(el('p', 'nota', 'Questo albero non ha coordinate registrate.')); return; }
 
@@ -722,7 +891,7 @@
     var d = S.dettaglio; if (!d) return;
     var box = $('det-foto'); svuota(box);
     var n = d.foto ? d.foto.length : null;
-    box.appendChild(el('h2', null, 'Fotografie' + (n === null ? '' : ' (' + n + ')')));
+    box.appendChild(titoloSez('h2', 'foto', 'Fotografie' + (n === null ? '' : ' (' + n + ')')));
     d.piatto = [];
     if (d.fotoStato === 'carico') { box.appendChild(el('p', 'nota', 'Cerco le fotografie…')); return; }
     if (d.fotoStato === 'errore') {

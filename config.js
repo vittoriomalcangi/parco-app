@@ -11,5 +11,13 @@ window.PARCO_CONFIG = {
   // Ogni quanti minuti l'app rilegge i dati da sola.
   AGGIORNA_MIN: 5,
   // Dove chiedere il messaggio per una password nuova (pagina del form, gia' esistente).
-  LINK_PASSWORD: 'https://vittoriomalcangi.github.io/analisi-albero/nuova-password.html'
+  LINK_PASSWORD: 'https://vittoriomalcangi.github.io/analisi-albero/nuova-password.html',
+  // VISTA 3D del parco, su un'altra piattaforma. Scrivere l'indirizzo fra gli apici,
+  // deve cominciare con https://  — finche' e' vuoto il pulsante resta spento.
+  LINK_3D: '',
+  // Facoltativo: indirizzo della vista 3D di UN albero. {albero} diventa il codice
+  // dell'albero (es. P1-12) e {parco} la sigla del parco. Esempio:
+  //   'https://piattaforma.esempio.it/parco?albero={albero}'
+  // Se resta vuoto, il pulsante della pagina dell'albero apre la vista del parco.
+  LINK_3D_ALBERO: ''
 };
