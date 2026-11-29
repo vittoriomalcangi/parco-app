@@ -4,7 +4,7 @@
 // Non scrivere MAI qui la chiave `service_role`.
 window.PARCO_CONFIG = {
   SUPA_URL: 'https://sldotadtisgekovgvsqr.supabase.co',
-  SUPA_ANON: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNsZG90YWR0aXNnZWtvdmd2c3FyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxNjMzNDIsImV4cCI6MjA5OTczOTM0Mn0.A6B4nX33wH_DRBVVBCXquR-HNkK88qVPV2o5HKZa-xw',
+  SUPA_ANON: 'sb_publishable_I1i4jqEnjNyZ-ydndF9zbw_0fV999jV',
   // Dopo quanti minuti senza segnale un albero e' MUTO (decisione del 26/11/2026: 24 ore).
   // Stesso valore di config.silenzio_minuti nel database: se uno cambia, cambia anche l'altro.
   SILENZIO_MIN: 1440,
