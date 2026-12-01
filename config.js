@@ -14,7 +14,7 @@ window.PARCO_CONFIG = {
   LINK_PASSWORD: 'https://vittoriomalcangi.github.io/analisi-albero/nuova-password.html',
   // VISTA 3D del parco, su un'altra piattaforma. Scrivere l'indirizzo fra gli apici,
   // deve cominciare con https://  — finche' e' vuoto il pulsante resta spento.
-  LINK_3D: '',
+  LINK_3D: 'https://apeiron3d.com/l/zmEXNnVtX7/',
   // Facoltativo: indirizzo della vista 3D di UN albero. {albero} diventa il codice
   // dell'albero (es. P1-12) e {parco} la sigla del parco. Esempio:
   //   'https://piattaforma.esempio.it/parco?albero={albero}'
