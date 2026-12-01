@@ -19,5 +19,9 @@ window.PARCO_CONFIG = {
   // dell'albero (es. P1-12) e {parco} la sigla del parco. Esempio:
   //   'https://piattaforma.esempio.it/parco?albero={albero}'
   // Se resta vuoto, il pulsante della pagina dell'albero apre la vista del parco.
-  LINK_3D_ALBERO: ''
+  LINK_3D_ALBERO: '',
+  // NOTIFICHE (30/11/2026): chiave PUBBLICA delle notifiche. È fatta per stare qui.
+  // La chiave PRIVATA sta solo nei segreti di Supabase (VAPID_PRIVATA): MAI qui.
+  // Deve essere uguale al segreto VAPID_PUBBLICA della funzione `notifiche`.
+  VAPID_PUBBLICA: 'BLxG7hiIBPgvQCiTCzC2F95OaKQVYKw7EgZawAn272yOtq3MRnK1rD02mQjhG15gjmwPf-0OiBdLuWRebJbrynI'
 };

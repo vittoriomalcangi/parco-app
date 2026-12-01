@@ -992,6 +992,7 @@
     disegna();
     carica();
     instrada();      // se l'indirizzo punta a un albero (collegamento diretto), si apre
+    if (!S.timers && window.ParcoNotifiche) window.ParcoNotifiche.avvia($('notifiche'));   // 30/11: notifiche
     if (!S.timers) {
       S.timers = true;
       // Il silenzio si ricalcola ogni minuto anche senza nuovi dati: un sensore

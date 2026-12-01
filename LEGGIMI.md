@@ -4,7 +4,7 @@ Pagina web statica per GitHub Pages. Mostra, parco per parco, lo stato di ogni a
 (pende, muto, attenzione, regolare, non valutato), la mappa con i pin colorati e il vento.
 Toccando un albero si apre la sua pagina: stato, grafici, posizione sulla mappa e fotografie.
 Legge la vista `v_albero_completo` di Supabase, le serie dei grafici dalle funzioni `serie_rapporto_oraria`
-e `risposta_direzione_oraria` (in sola lettura) e le fotografie dalla funzione `archivio`. Non scrive nulla.
+e `risposta_direzione_oraria` (in sola lettura) e le fotografie dalla funzione `archivio`. Scrive solo l'iscrizione del telefono alle notifiche (dal 30/11/2026).
 
 ## I file
 | File | A cosa serve |
@@ -17,7 +17,27 @@ e `risposta_direzione_oraria` (in sola lettura) e le fotografie dalla funzione `
 | `app.js` | Home (fascia dei problemi, elenchi, mappa, vento) e pagina dell'albero (grafici, posizione, foto) |
 | `grafici.js` | i due grafici della pagina dell'albero, disegnati in SVG senza librerie |
 | `extra.js` | alberi nascosti, collegamento alla vista 3D, icone |
+| `notifiche-app.js` | il riquadro delle notifiche (attiva, prova, disattiva, guida per iPhone) |
+| `sw.js` | riceve le notifiche anche ad app chiusa e, al tocco, apre la pagina dell'albero |
+| `manifest.webmanifest`, `icone/` | nome, colori e icone dell'app aggiunta alla schermata Home |
 | `vendor/` | la libreria della mappa (Leaflet, licenza BSD-2) |
+
+## Novità del 30/11/2026 — notifiche sul telefono
+- Nella Home, il riquadro **«Notifiche su questo telefono»**: «Attiva le notifiche», poi «Manda una notifica di prova»
+  e «Disattiva». Il permesso si chiede **solo al tocco** del pulsante.
+- **iPhone**: le notifiche arrivano solo se l'app è aggiunta alla schermata Home da Safari (Condividi → «Aggiungi alla
+  schermata Home») e aperta da lì; serve iOS 16.4 o più recente. Il riquadro lo spiega da solo.
+- **Cosa arriva e a chi** lo decide il database (migrazione 23 e funzione `notifiche`): allarme, attenzione (al massimo
+  una ogni 12 ore per albero), deriva gialla o rossa, sensore muto da 24 ore, stazione meteo muta da 3 ore; mai quando
+  l'albero torna verde. Le ricevono tecnici e amministratori **con quel parco nel profilo**.
+- Toccando una notifica si apre la pagina dell'albero (`#/albero/CODICE`).
+- **L'app ora scrive una sola cosa**: l'iscrizione di questo telefono, con le funzioni `push_iscrivi`, `push_disiscrivi`
+  e `push_prova` (nient'altro: `Accesso.rpc` rifiuta ogni funzione che non cominci con `push_`).
+- «Esci» non spegne le notifiche del telefono: per smettere di riceverle si usa «Disattiva».
+- File nuovi: `notifiche-app.js` (il riquadro), `sw.js` (riceve le notifiche anche ad app chiusa; **non** salva copie
+  dell'app), `manifest.webmanifest` (rende l'app installabile), cartella `icone/`.
+- In `config.js` la riga `VAPID_PUBBLICA`: la chiave **pubblica** delle notifiche, uguale al segreto `VAPID_PUBBLICA`
+  della funzione `notifiche`. La chiave **privata** sta solo nei segreti di Supabase.
 
 ## Novità del 28/11/2026
 - **Grafica rinnovata**: barra con il marchio, riquadri dei conteggi per stato (toccandoli si va all'elenco),

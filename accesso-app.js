@@ -137,6 +137,32 @@
     catch (e3) { throw Errore('Risposta del server non leggibile.', -1); }
   }
 
+  // Chiamata a una funzione del database (RPC) con il login. Usata SOLO per le
+  // notifiche (30/11/2026): iscrivere o togliere questo telefono, chiedere la
+  // prova. Il messaggio d'errore del database torna così com'è (è in italiano).
+  async function rpc(nome, corpo) {
+    if (!/^push_[a-z_]+$/.test(String(nome))) throw Errore('Funzione non ammessa.', -1);
+    var g = await gettone();
+    if (!g) throw Errore('Sessione scaduta.', 401);
+    var percorso = '/rest/v1/rpc/' + nome;
+    var r;
+    try { r = await chiama(percorso, { metodo: 'POST', gettone: g, corpo: corpo || {} }); }
+    catch (e) { throw Errore('Rete non raggiungibile.', 0); }
+    if (r.status === 401 && await rinnova()) {
+      try { r = await chiama(percorso, { metodo: 'POST', gettone: stato.sessione.access_token, corpo: corpo || {} }); }
+      catch (e2) { throw Errore('Rete non raggiungibile.', 0); }
+    }
+    var testo = '';
+    try { testo = await r.text(); } catch (e3) {}
+    var d = null;
+    try { d = testo ? JSON.parse(testo) : null; } catch (e4) {}
+    if (!r.ok) {
+      var m = d && (d.message || d.msg) ? String(d.message || d.msg) : '';
+      throw Errore(m || ('Il server ha risposto con errore ' + r.status + '.'), r.status);
+    }
+    return d;
+  }
+
   // Le funzioni del progetto rispondono «ERR motivo» in chiaro: si riporta solo quello.
   async function dettaglio(r) {
     try {
@@ -331,6 +357,7 @@
   window.Accesso = {
     avvia: avvia,
     leggi: leggi,
+    rpc: rpc,
     esci: function () { dimentica(); location.reload(); },
     tornaAlLogin: tornaAlLogin,
     cambiaParco: function () { if (stato.profilo && stato.profilo.ruolo === 'admin') schermataParco(stato.parchi, true); },
